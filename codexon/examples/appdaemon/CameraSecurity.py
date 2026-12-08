@@ -959,6 +959,8 @@ class CameraSecurity(hass.Hass):
                 outcome = "disarmed"
             elif decision == "notify":
                 handled = self.handle_alert(camera=camera, kind="frigate_person", source=pending["source"], message=pending["message"], critical=True, allow_disarmed=night_armed)
+                if not handled:
+                    outcome = 'delivery_failed'
                 if handled and night_armed:
                     self.run_deterrents(self.night_deterrents)
             else:

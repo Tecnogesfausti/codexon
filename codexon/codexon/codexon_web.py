@@ -102,6 +102,35 @@ async def stop_visual_subscription_worker():
 
 
 
+@app.on_event("startup")
+async def start_security_health():
+    from services.security_health import monitor
+    from services.multimedia_ha_tools import connection
+    base, token = connection()
+    app.state.health_stop = asyncio.Event()
+    app.state.health_task = asyncio.create_task(monitor(DB_PATH, SiteProfile.load(SITE_PROFILE_PATH), app.state.health_stop, base, token))
+
+
+@app.on_event("shutdown")
+async def stop_security_health():
+    task = getattr(app.state, 'health_task', None)
+    if task:
+        app.state.health_stop.set()
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+@app.get('/api/security-visual/report')
+def security_health_report(case_id: int | None = None):
+    from services.security_health import report
+    conn = connect_db()
+    try:
+        return report(conn, SiteProfile.load(SITE_PROFILE_PATH), case_id=case_id)
+    finally:
+        conn.close()
+
+
 @app.middleware("http")
 async def disable_portal_cache(request: Any, call_next: Any) -> Any:
     response = await call_next(request)
@@ -2685,13 +2714,16 @@ async function loadSecurityVisual() {
     if (weatherGroups.length) document.getElementById('visualMetrics').innerHTML += `<details><summary>Comparar por tiempo informado por HA</summary><div class="table-scroll"><table><thead><tr><th>Cámara</th><th>Tiempo</th><th>Etiqueta humana</th><th>Resultado</th><th>Episodios</th></tr></thead><tbody>${weatherGroups.map(g=>`<tr><td>${html(g.camera)}</td><td>${html(weatherNames[g.weather_context] || g.weather_context)}</td><td>${html(g.label)}</td><td>${g.verdict === 'person_visible' ? personIcon : html(verdicts[g.verdict] || 'Pendiente')}</td><td>${g.count}</td></tr>`).join('')}</tbody></table></div></details>`;
 
     document.getElementById('visualChecks').innerHTML = data.cameras.map(c => `<button class="ghost" onclick="checkVisual('${html(c.name)}')">Comprobar foto e IA: ${html(c.name)}</button>`).join('');
-    const cases = data.cases.filter(c => c.label || c.candidate.kind === 'historical_check' || c.result?.visual_verdict !== 'inconclusive');
+    const audit = await requestJSON('/api/security-visual/report');
+    const health = audit.health;
+    document.getElementById('visualMetrics').innerHTML += `<h3>Estado de vigilancia</h3><p>${health.stale ? 'Comprobación de salud atrasada o pendiente.' : 'Última comprobación: '+html(health.at)}</p><div class="table-scroll"><table><thead><tr><th>Cámara</th><th>Armado</th><th>Comprobaciones</th><th>Último evento</th></tr></thead><tbody>${(health.cameras || []).map(c=>`<tr><td>${html(c.camera)}</td><td>${html(c.arming)}</td><td>${c.healthy ? 'Correctas' : html(JSON.stringify({imagen:c.image_ok,frigate:c.frigate_ok,analisis:c.worker_ok,eventos:c.events_connected}))}</td><td>${html(c.last_event || 'Sin eventos')}</td></tr>`).join('')}</tbody></table></div><details><summary>Resumen de la última noche</summary><p>${html(audit.night.start)} — ${html(audit.night.end)}</p><p>${html(audit.night.coverage_note)}</p><pre>${html(JSON.stringify(audit.night.coverage,null,2))}</pre><p>${audit.night.events.length} episodios registrados.</p></details><details><summary>Seguimiento de avisos</summary><pre>${html(JSON.stringify(audit.notifications,null,2))}</pre></details>`;
+    const cases = data.cases;
     document.getElementById('visualCases').innerHTML = cases.length ? cases.map(c => {
       const v = c.result;
       const latest = (c.reviews || [])[0];
       const seenFrames=new Set();
       const frames=(c.reviews || []).flatMap(r=>r.frames || []).filter(f=>{const key=f.sha256 || f.url;if(f.available === false || seenFrames.has(key))return false;seenFrames.add(key);return true;}).slice(0,6);
-      return `<article class="stat" style="margin-top:12px"><strong style="font-size:1rem">#${c.id}${v?.visual_verdict === 'person_visible' ? personIcon : ''} · ${c.candidate.kind === 'installation_check' ? 'Comprobación de instalación · ' : c.candidate.kind === 'historical_check' ? 'Comprobación histórica real · ' : c.candidate.kind === 'simulacro' ? 'Simulacro · ' : ''}${html(c.camera)} · ${html(c.detected_at)}</strong>${v?.visual_verdict === 'person_visible' ? '' : `<p>${html(v ? verdicts[v.visual_verdict] : 'Pendiente de revisión')}</p>`}<div style="margin-top:10px">${frames.length ? frames.map(f => `<figure style="display:inline-block;margin:0 8px 8px 0;vertical-align:top"><a href="${html(f.url)}" target="_blank" rel="noopener"><img src="${html(f.url)}" alt="Fotograma revisado del episodio ${c.id}" loading="lazy" style="max-width:280px;max-height:180px" /></a><figcaption class="muted">${html({event_anchor:'Original del evento',temporal_context:'Contexto de la grabación (±1 s)',detector_crop:'Recorte ampliado del original'}[f.role] || (f.source === 'notification_snapshot' ? 'Imagen del aviso' : 'Fotograma del episodio'))}${f.frame_time ? ' · '+html(new Date(Number(f.frame_time)*1000).toLocaleTimeString('es-ES')) : ''}</figcaption></figure>`).join('') : latest?.frames.length ? '<p class="muted">Imágenes caducadas o no disponibles.</p>' : ''}</div><details style="margin-top:10px"><summary>Detalles</summary>${c.candidate.kind === 'simulacro' ? `<p>Prueba de detección · luz: ${html(c.candidate.light_context || 'sin dato')} · tiempo informado por HA: ${html(c.candidate.environment?.['weather.aemet']?.state || c.candidate.environment?.['weather.casa']?.state || 'sin dato')}</p>` : ''}${c.filter_outcomes?.length ? `<p>Aviso Frigate: ${html(c.filter_outcomes.map(o=>({suppressed:'descartado por el filtro',notified:'enviado',timeout:'enviado al agotar la espera',already_notified:'ya enviado por otro detector',disarmed:'desarmado durante la espera',invalid_result:'aviso conservado'}[o.outcome] || 'pendiente')).join(' · '))}</p>` : ''}${c.candidate.recovered_alert ? '<p>Archivo del aviso original: enviado al agotar la espera. Revisión histórica; no genera otro aviso.</p>' : ''}<p>${html(v ? [...v.observations, ...v.limitations].join(' · ') : '')}</p><p class="muted">${html(c.candidate.sources.join(' + '))} · ${html(v ? 'Correspondencia temporal: ' + v.time_alignment : '')}${latest ? ' · ' + html(latest.model || '') + ' · ' + html(latest.duration_ms || 0) + ' ms' : ''}</p><label>Tu revisión<select onchange="labelSecurityCase(${c.id},this.value)"><option value="">Sin etiquetar</option>${[['person','Persona real'],['false_detection','Falsa detección'],['legitimate','Presencia legítima'],['unknown','No determinable']].map(([k,t]) => `<option value="${k}" ${c.label === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label></details></article>`;
+      return `<article class="stat" style="margin-top:12px"><strong style="font-size:1rem">#${c.id}${v?.visual_verdict === 'person_visible' ? personIcon : ''} · ${c.candidate.kind === 'installation_check' ? 'Comprobación de instalación · ' : c.candidate.kind === 'historical_check' ? 'Comprobación histórica real · ' : c.candidate.kind === 'simulacro' ? 'Simulacro · ' : ''}${html(c.camera)} · ${html(c.detected_at)}</strong><p>Revisión: ${html(c.review_state || c.status)}</p><button onclick="labelSecurityCase(${c.id},'person')">Persona real</button> <button onclick="labelSecurityCase(${c.id},'false_detection')">Falsa alarma</button>${v?.visual_verdict === 'person_visible' ? '' : `<p>${html(v ? verdicts[v.visual_verdict] : 'Pendiente de revisión')}</p>`}<div style="margin-top:10px">${frames.length ? frames.map(f => `<figure style="display:inline-block;margin:0 8px 8px 0;vertical-align:top"><a href="${html(f.url)}" target="_blank" rel="noopener"><img src="${html(f.url)}" alt="Fotograma revisado del episodio ${c.id}" loading="lazy" style="max-width:280px;max-height:180px" /></a><figcaption class="muted">${html({event_anchor:'Original del evento',temporal_context:'Contexto de la grabación (±1 s)',detector_crop:'Recorte ampliado del original'}[f.role] || (f.source === 'notification_snapshot' ? 'Imagen del aviso' : 'Fotograma del episodio'))}${f.frame_time ? ' · '+html(new Date(Number(f.frame_time)*1000).toLocaleTimeString('es-ES')) : ''}</figcaption></figure>`).join('') : latest?.frames.length ? '<p class="muted">Imágenes caducadas o no disponibles.</p>' : ''}</div><details style="margin-top:10px"><summary>Detalles</summary>${c.candidate.kind === 'simulacro' ? `<p>Prueba de detección · luz: ${html(c.candidate.light_context || 'sin dato')} · tiempo informado por HA: ${html(c.candidate.environment?.['weather.aemet']?.state || c.candidate.environment?.['weather.casa']?.state || 'sin dato')}</p>` : ''}${c.filter_outcomes?.length ? `<p>Aviso Frigate: ${html(c.filter_outcomes.map(o=>({suppressed:'descartado por el filtro',notified:'enviado',timeout:'enviado al agotar la espera',already_notified:'ya enviado por otro detector',disarmed:'desarmado durante la espera',invalid_result:'aviso conservado'}[o.outcome] || 'pendiente')).join(' · '))}</p>` : ''}${c.candidate.recovered_alert ? '<p>Archivo del aviso original: enviado al agotar la espera. Revisión histórica; no genera otro aviso.</p>' : ''}<p>${html(v ? [...v.observations, ...v.limitations].join(' · ') : '')}</p><p class="muted">${html(c.candidate.sources.join(' + '))} · ${html(v ? 'Correspondencia temporal: ' + v.time_alignment : '')}${latest ? ' · ' + html(latest.model || '') + ' · ' + html(latest.duration_ms || 0) + ' ms' : ''}</p><label>Tu revisión<select onchange="labelSecurityCase(${c.id},this.value)"><option value="">Sin etiquetar</option>${[['person','Persona real'],['false_detection','Falsa detección'],['legitimate','Presencia legítima'],['unknown','No determinable']].map(([k,t]) => `<option value="${k}" ${c.label === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label></details></article>`;
     }).join('') : '<p>No hay episodios concluyentes para mostrar.</p>';
   } catch (err) { document.getElementById('visualSummary').textContent = err.message; }
 }

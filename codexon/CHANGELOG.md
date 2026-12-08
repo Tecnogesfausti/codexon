@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.27
+
+- Salud por cámara, cobertura nocturna, revisión humana y seguimiento de avisos.
+- Latido para supervisión externa desde Home Assistant. Añade la automatización de examples/homeassistant/codexon_watchdog.yaml a las automatizaciones del hogar. Tras cuatro minutos sin latido aparece una notificación persistente y se retira al recuperarse.
+
+
 ## 0.3.26
 
 - Actualiza Node.js a 26.14.0 LTS y npm a 12.2.3, eliminando el error EBADENGINE de Node 20.

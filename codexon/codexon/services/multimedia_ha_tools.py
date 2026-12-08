@@ -114,5 +114,21 @@ async def call_service(domain: str, service: str, entity_ids: list[str], reason:
     return result
 
 
+
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+async def surveillance_report(case_id: int | None = None) -> dict:
+    """Consulta qué cámaras vigilan, salud actual, qué pasó anoche y por qué se envió o descartó un aviso. case_id permite consultar un episodio concreto. La cobertura solo está comprobada donde existen muestras."""
+    import sqlite3
+    from pathlib import Path
+    from site_profile import SiteProfile
+    from services.security_health import report
+    conn = sqlite3.connect(os.getenv('CODEXON_DB', '/data/codexon/codexon_memory.sqlite3'), timeout=15)
+    try:
+        return report(conn, SiteProfile.load(Path(os.getenv('CODEXON_SITE_PROFILE','/addon_config/site.yaml'))), case_id=case_id)
+    finally:
+        conn.close()
+
 if __name__ == '__main__':
     mcp.run(transport='stdio')

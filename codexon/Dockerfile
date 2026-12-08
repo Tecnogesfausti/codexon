@@ -5,7 +5,7 @@ FROM ghcr.io/home-assistant/amd64-base-debian:bookworm
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG BUILD_ARCH=amd64
-ARG BUILD_VERSION=0.3.26
+ARG BUILD_VERSION=0.3.27
 ARG NPM_VERSION="12.2.3"
 ARG CODEX_NPM_PACKAGE="@openai/codex@0.174.0"
 ARG OPENCODE_NPM_PACKAGE="opencode-ai@1.19.6"

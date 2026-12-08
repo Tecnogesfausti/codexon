@@ -1,0 +1,25 @@
+diff --git a/services/security_visual.py b/services/security_visual.py
+index 6ab2c69..b015709 100644
+--- a/services/security_visual.py
++++ b/services/security_visual.py
+@@ -282,6 +282,11 @@ def recent_cases(conn: sqlite3.Connection, limit: int = 50, *, exclude_inconclus
+         item["candidate"] = json.loads(item.pop("candidate_json"))
+         item["result"] = json.loads(item.pop("result_json") or "null")
+         reviews = conn.execute("SELECT id, started_at, finished_at, model, frames_json, duration_ms, error_code FROM security_visual_reviews WHERE case_id=? ORDER BY id DESC", (item["id"],)).fetchall()
++        verdict = (item['result'] or {}).get('visual_verdict')
++        latest_error = reviews[0]['error_code'] if reviews else None
++        item['review_state'] = ('pending' if item['status'] != 'reviewed' else
++                                'error' if latest_error else
++                                'inconclusive' if verdict in (None, 'inconclusive') else 'completed')
+         item["filter_outcomes"] = [dict(r) for r in conn.execute("SELECT decision,outcome FROM security_visual_filter_requests WHERE case_id=?", (item["id"],))]
+         item["reviews"] = []
+         for review in reviews:
+@@ -551,7 +556,7 @@ class SecurityVisualSupervisor:
+             return self.offer_filter_request(event)
+         if event.get("event_type") == "codexon_security_filter_outcome":
+             data = event.get("data") or {}
+-            if data.get("outcome") in {"suppressed", "notified", "timeout", "already_notified", "disarmed", "invalid_result"}:
++            if data.get("outcome") in {"suppressed", "notified", "timeout", "already_notified", "disarmed", "invalid_result", "unconfirmed", "delivery_failed"}:
+                 self.conn.execute("UPDATE security_visual_filter_requests SET outcome=? WHERE request_id=? AND camera=?", (data["outcome"], data.get("request_id"), data.get("camera")))
+                 self.conn.commit()
+             return None

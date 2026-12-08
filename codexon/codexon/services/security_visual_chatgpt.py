@@ -174,7 +174,7 @@ async def event_reader(supervisor, stop):
     url=ha_websocket_url(supervisor.agent)
     while not stop.is_set():
         try:
-            async with websockets.connect(url,max_size=8*1024*1024,ping_interval=None) as ws:
+            async with websockets.connect(url,max_size=8*1024*1024,ping_interval=20,ping_timeout=20) as ws:
                 await ws.recv();await ws.send(json.dumps({'type':'auth','access_token':supervisor.agent.ha_token}))
                 auth=json.loads(await ws.recv())
                 if auth.get('type')!='auth_ok':raise RuntimeError('No se pudo autenticar con Home Assistant')

@@ -116,6 +116,30 @@ if [[ ! -f "$CODEXON_MIGRATION_MARKER" ]]; then
   date -Is >"$CODEXON_MIGRATION_MARKER"
 fi
 
+# Apply surveillance changes without replacing household-specific runtime files.
+if [[ ! -f /data/codexon/migrations/surveillance-0.3.27 ]]; then
+  (
+    cd /data/codexon/app
+    complete=true
+    for patch_file in /usr/share/codexon-migrations/0.3.27/*.patch; do
+      if git apply --reverse --check "$patch_file" 2>/dev/null; then
+        continue
+      elif git apply --check "$patch_file" 2>/dev/null; then
+        git apply "$patch_file"
+      else
+        echo "[codexon] Local changes require manual merge: $patch_file" >&2
+        complete=false
+      fi
+    done
+    if [[ ! -f services/security_health.py ]]; then
+      cp /opt/codexon/app/services/security_health.py services/security_health.py
+    fi
+    if [[ "$complete" == true ]]; then
+      date -Is > /data/codexon/migrations/surveillance-0.3.27
+    fi
+  )
+fi
+
 if [[ -n "$HOME_ASSISTANT_TOKEN" ]]; then
   export HA_TOKEN="$HOME_ASSISTANT_TOKEN"
 elif [[ -n "$HA_LONG_LIVED_TOKEN" ]]; then

@@ -1,0 +1,23 @@
+- id: codexon_supervision_independiente
+  alias: Codexon · supervisión independiente
+  mode: single
+  trigger:
+    - platform: time_pattern
+      minutes: "/1"
+  variables:
+    latido: "{{ as_timestamp(states('sensor.codexon_ultimo_latido'), 0) }}"
+    inicio: "{{ as_timestamp(state_attr(this.entity_id, 'last_triggered'), 0) }}"
+  action:
+    - choose:
+        - conditions: "{{ (latido | float == 0 or as_timestamp(now()) - latido | float > 240) and inicio | float > 0 }}"
+          sequence:
+            - service: persistent_notification.create
+              data:
+                notification_id: codexon_supervision_independiente
+                title: Codexon ha dejado de responder
+                message: Home Assistant lleva más de cuatro minutos sin una comprobación reciente de Codexon. Revisa el complemento y el proceso de vigilancia.
+        - conditions: "{{ latido | float > 0 and as_timestamp(now()) - latido | float <= 240 }}"
+          sequence:
+            - service: persistent_notification.dismiss
+              data:
+                notification_id: codexon_supervision_independiente
