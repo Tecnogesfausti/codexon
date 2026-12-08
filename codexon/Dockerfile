@@ -1,14 +1,17 @@
-FROM node:20-bookworm-slim AS node_runtime
+FROM node:26.14.0-bookworm-slim AS node_runtime
 
 FROM ghcr.io/home-assistant/amd64-base-debian:bookworm
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG BUILD_ARCH=amd64
-ARG BUILD_VERSION=0.3.21
-ARG CODEX_NPM_PACKAGE="@openai/codex"
-ARG OPENCODE_NPM_PACKAGE="opencode-ai"
-ARG ESPHOME_PIP_PACKAGE="esphome"
+ARG BUILD_VERSION=0.3.26
+ARG NPM_VERSION="12.2.3"
+ARG CODEX_NPM_PACKAGE="@openai/codex@0.174.0"
+ARG OPENCODE_NPM_PACKAGE="opencode-ai@1.19.6"
+ARG MCP_FILESYSTEM_NPM_PACKAGE="@modelcontextprotocol/server-filesystem@2.4.2"
+ARG MCP_MEMORY_NPM_PACKAGE="@modelcontextprotocol/server-memory@2.2.3"
+ARG ESPHOME_PIP_PACKAGE="esphome==2026.11.2"
 
 LABEL \
   io.hass.name="Codexon" \
@@ -39,6 +42,7 @@ RUN apt-get update \
     ghostscript \
     jq \
     less \
+    libatomic1 \
     nano \
     nginx \
     openssh-server \
@@ -73,9 +77,14 @@ COPY codexon/ /opt/codexon-src/
 
 RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
   && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-  && npm install --omit=dev --prefix /opt/codexon/whatsapp-core \
-  && npm install -g "${CODEX_NPM_PACKAGE}" "${OPENCODE_NPM_PACKAGE}" \
-  && npm install -g @modelcontextprotocol/server-filesystem @modelcontextprotocol/server-memory \
+  && npm install -g "npm@${NPM_VERSION}" \
+  && npm install --allow-git=all --omit=dev --prefix /opt/codexon/whatsapp-core \
+  && npm install -g --allow-scripts=opencode-ai "${CODEX_NPM_PACKAGE}" "${OPENCODE_NPM_PACKAGE}" \
+  && npm install -g "${MCP_FILESYSTEM_NPM_PACKAGE}" "${MCP_MEMORY_NPM_PACKAGE}" \
+  && node --version \
+  && npm --version \
+  && codex --version \
+  && opencode --version \
   && python3 -m venv /opt/esphome \
   && /opt/esphome/bin/pip install --no-cache-dir --upgrade pip wheel \
   && /opt/esphome/bin/pip install --no-cache-dir "${ESPHOME_PIP_PACKAGE}" \

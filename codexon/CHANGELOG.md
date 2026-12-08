@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.26
+
+- Actualiza Node.js a 26.14.0 LTS y npm a 12.2.3, eliminando el error EBADENGINE de Node 20.
+- Incluye Codex CLI 0.174.0, OpenCode 1.19.6, MCP Filesystem 2.4.2, MCP Memory 2.2.3 y ESPHome 2026.11.2, con versiones fijadas para construcciones reproducibles.
+- Adapta la instalación de WhatsApp a las políticas de npm 12 para sus dependencias Git y scripts de instalación.
+- Comprueba las CLI durante la construcción y conserva la migración existente de los datos persistentes, sin volver a copiar la aplicación sobre las personalizaciones instaladas.
+
 ## 0.3.25
 
 Actualiza la copia persistente de la API web al instalar la pestaña de WhatsApp.
