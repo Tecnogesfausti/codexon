@@ -1,3 +1,5 @@
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv_runtime
+
 FROM node:26.14.0-bookworm-slim AS node_runtime
 
 FROM ghcr.io/home-assistant/amd64-base-debian:bookworm
@@ -5,7 +7,7 @@ FROM ghcr.io/home-assistant/amd64-base-debian:bookworm
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG BUILD_ARCH=amd64
-ARG BUILD_VERSION=0.3.27
+ARG BUILD_VERSION=0.3.28
 ARG NPM_VERSION="12.2.3"
 ARG CODEX_NPM_PACKAGE="@openai/codex@0.174.0"
 ARG OPENCODE_NPM_PACKAGE="opencode-ai@1.19.6"
@@ -25,6 +27,7 @@ ENV \
   LC_ALL=C.UTF-8 \
   NODE_ENV=production \
   CODEX_HOME=/data/codex \
+  UV_PYTHON_INSTALL_DIR=/opt/uv-python \
   PLATFORMIO_CORE_DIR=/data/codex/platformio \
   PLATFORMIO_PACKAGES_DIR=/data/codex/platformio/packages
 
@@ -70,6 +73,7 @@ RUN apt-get update \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
+COPY --from=uv_runtime /uv /usr/local/bin/uv
 COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY whatsapp-core/ /opt/codexon/whatsapp-core/
@@ -85,9 +89,11 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
   && npm --version \
   && codex --version \
   && opencode --version \
-  && python3 -m venv /opt/esphome \
+  && uv venv --python 3.13 --seed /opt/esphome \
   && /opt/esphome/bin/pip install --no-cache-dir --upgrade pip wheel \
   && /opt/esphome/bin/pip install --no-cache-dir "${ESPHOME_PIP_PACKAGE}" \
+  && /opt/esphome/bin/python --version \
+  && /opt/esphome/bin/esphome version \
   && ln -sf /opt/esphome/bin/esphome /usr/local/bin/esphome \
   && python3 -m venv /opt/codexon \
   && /opt/codexon/bin/pip install --no-cache-dir --upgrade pip wheel \

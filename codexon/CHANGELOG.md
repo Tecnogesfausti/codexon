@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.28
+
+- Corrige la construcción fallida de ESPHome 2026.11.2 con Python 3.11. ESPHome utiliza ahora Python 3.13 gestionado en su entorno aislado.
+- Verifica la versión de Python y el arranque de ESPHome durante la construcción.
+
+
 ## 0.3.27
 
 - Salud por cámara, cobertura nocturna, revisión humana y seguimiento de avisos.
