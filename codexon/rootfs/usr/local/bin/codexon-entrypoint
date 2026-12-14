@@ -73,6 +73,31 @@ export SUPERVISOR_URL="http://supervisor"
 
 mkdir -p "$CODEX_HOME" "$WORKSPACE" "$PLATFORMIO_CORE_DIR" "$PLATFORMIO_PACKAGES_DIR" /data/logs /data/mcp /data/codexon /run/sshd
 
+# OpenCode stores provider credentials under XDG data, independently of Codex.
+# Keep other providers and a previously saved key when the add-on option is empty.
+if [[ -n "$OPENROUTER_API_KEY" ]]; then
+  python3 - <<'PYAUTH'
+import json, os, pathlib, tempfile
+path = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share") / "opencode" / "auth.json"
+path.parent.mkdir(parents=True, exist_ok=True)
+try:
+    data = json.loads(path.read_text())
+except FileNotFoundError:
+    data = {}
+if not isinstance(data, dict):
+    raise ValueError("OpenCode auth.json must contain an object")
+data["openrouter"] = {"type": "api", "key": os.environ["OPENROUTER_API_KEY"]}
+fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".auth-")
+try:
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+finally:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+PYAUTH
+fi
+
 # The private installation profile lives outside the replaceable image.
 mkdir -p "$(dirname "$CODEXON_SITE_PROFILE")"
 if [[ ! -f "$CODEXON_SITE_PROFILE" && -f /data/codexon/site.yaml ]]; then

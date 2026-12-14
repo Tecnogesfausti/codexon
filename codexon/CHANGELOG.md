@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.29
+
+- Sincroniza la clave de OpenRouter del add-on con la autenticación persistente de OpenCode al iniciar.
+
 ## 0.3.28
 
 - Corrige la construcción fallida de ESPHome 2026.11.2 con Python 3.11. ESPHome utiliza ahora Python 3.13 gestionado en su entorno aislado.
