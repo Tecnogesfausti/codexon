@@ -12,7 +12,8 @@ function list(){
  const nav=$('nav');nav.replaceChildren();
  for(const [jid,c] of Object.entries(chats).sort((a,b)=>(b[1].messages.at(-1)?.time||0)-(a[1].messages.at(-1)?.time||0)||a[1].name.localeCompare(b[1].name))){
   const label=(jid.endsWith('@g.us')?'Grupo · ':'')+c.name;
-  if(!label.toLocaleLowerCase().includes($('#search').value.toLocaleLowerCase()))continue;
+  const query=$('#search').value.trim().toLocaleLowerCase();
+  if(![label,...c.messages.map(message=>message.author||'')].some(name=>name.toLocaleLowerCase().includes(query)))continue;
   const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-current',String(jid===current));b.onclick=()=>{drafts.set(current,draft.value);current=jid;draft.value=drafts.get(jid)||'';document.body.classList.add('open');signature='';status.textContent='';render();list()};nav.append(b)
  }
 }
@@ -20,6 +21,7 @@ function render(){
  const c=chats[current];draft.disabled=send.disabled=!c||busy;if(!c)return;
  $('#titleChat').textContent=c.name;const key=JSON.stringify(c.messages);if(key===signature)return;
  const bottom=!signature||log.scrollHeight-log.scrollTop-log.clientHeight<45;signature=key;log.replaceChildren();
+ if(!c.messages.length)log.textContent='Este chat no tiene mensajes en el historial local.';
  for(const m of c.messages){const box=document.createElement('section'),meta=document.createElement('small');box.className=m.mine?'mine':'';meta.textContent=(m.mine?'Tú':m.author||c.name)+' · '+new Date(Number(m.time)*1000).toLocaleString('es');box.append(meta,document.createTextNode(m.body));log.append(box)}
  if(bottom)log.scrollTop=log.scrollHeight
 }

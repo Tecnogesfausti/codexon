@@ -30,6 +30,7 @@ from scheduler.metrics import scheduler_monitor
 from services.live_context.manager import LiveContextManager
 from services.image_analysis import analyze_image
 from services.multimedia import MultimediaJobs
+from services.telegram_bridge import TelegramStore, telegram_api
 from services.chatgpt_image_analysis import analyze_image_with_chatgpt
 from services.codex_subscription import read_subscription_state
 from services.security_visual import camera_configs, ensure_security_schema, recent_cases, set_case_label, enqueue_check, visual_metrics
@@ -846,6 +847,67 @@ def whatsapp_status(*, include_qr: bool) -> dict[str, Any]:
             status["qrDataUrl"] = None
             status["error"] = str(exc)
     return status
+
+
+@app.get("/api/telegram")
+def api_telegram():
+    return TelegramStore(DATA_DIR / "telegram").snapshot()
+
+
+@app.post("/api/telegram/config")
+async def api_telegram_config(payload: dict[str, Any]):
+    import asyncio
+    store = TelegramStore(DATA_DIR / "telegram")
+    previous = store.config()
+    token = str(payload.get("token") or previous.get("token") or "").strip()
+    if not isinstance(payload.get("chat_ids", []), list) or not isinstance(payload.get("user_ids", []), list):
+        raise HTTPException(400, "Los IDs deben enviarse como listas")
+    chats = [str(x).strip() for x in payload.get("chat_ids", [])]
+    users = [str(x).strip() for x in payload.get("user_ids", [])]
+    enabled = payload.get("enabled") is True
+    if any(not x.lstrip("-").isdigit() for x in chats) or any(not x.isdigit() for x in users):
+        raise HTTPException(400, "Los IDs deben ser números")
+    via_ha = previous.get("transport") == "homeassistant"
+    if enabled and ((not token and not via_ha) or not chats or not users):
+        raise HTTPException(400, "Indica token, chats y usuarios autorizados")
+    import time
+    enabled_since = previous.get("enabled_since", 0)
+    if enabled and (not previous.get("enabled") or token != previous.get("token")):
+        enabled_since = int(time.time())
+    cfg = {"enabled_since": enabled_since, "enabled": enabled, "token": token, "chat_ids": chats, "user_ids": users,
+           "bot_name": previous.get("bot_name", "")}
+    if via_ha:
+        cfg.update(transport="homeassistant", ha_entry_id=previous["ha_entry_id"], token="")
+    if not via_ha and token and (enabled or token != previous.get("token")):
+        try:
+            bot = await asyncio.to_thread(telegram_api, token, "getMe")
+            webhook = await asyncio.to_thread(telegram_api, token, "getWebhookInfo")
+        except Exception:
+            raise HTTPException(400, "No se pudo validar el bot de Telegram") from None
+        if webhook.get("url"):
+            raise HTTPException(409, "Ese bot usa un webhook. Configura un bot dedicado a Codexon.")
+        cfg["bot_name"] = bot.get("username", "")
+    if token != previous.get("token"):
+        with store.connect() as db:
+            db.execute("DELETE FROM state WHERE key='offset'")
+            db.execute("UPDATE updates SET status='cancelled' WHERE status='pending'")
+            db.execute("UPDATE messages SET status='cancelled' WHERE status='queued'")
+    store.save_config(cfg)
+    return {"ok": True, **store.snapshot()["config"]}
+
+
+@app.post("/api/telegram/send")
+def api_telegram_send(payload: dict[str, Any]):
+    store = TelegramStore(DATA_DIR / "telegram")
+    cfg = store.config()
+    chat = str(payload.get("recipient") or "")
+    message = str(payload.get("message") or "").strip()
+    if not cfg["enabled"] or chat not in cfg["chat_ids"]:
+        raise HTTPException(403, "Chat no autorizado o Telegram desactivado")
+    if not message or len(message) > 3500:
+        raise HTTPException(400, "Escribe un mensaje de hasta 3500 caracteres")
+    store.queue(chat, message)
+    return {"ok": True}
 
 
 @app.get("/api/whatsapp")
@@ -2072,7 +2134,7 @@ def index() -> str:
           <div class="side">
             <label>Archivo multimedia<input id="imageAnalysisFile" type="file" accept="image/*,audio/*,video/*" onchange="previewAnalysisImage()" /></label>
             <button class="secondary" style="margin-top:8px" onclick="document.getElementById('imageAnalysisFile').click()">Subir archivo multimedia</button>
-            <p class="muted">Hasta 100 MB y 10 minutos. Formatos habituales de imagen, audio y vídeo. El vídeo se analiza mediante fotogramas y su audio; la voz se transcribe con Whisper local.</p>
+            <p class="muted">Hasta 100 MB y 10 minutos. Formatos habituales de imagen, audio y vídeo. El vídeo se analiza mediante fotogramas. Los archivos de audio se transcriben con Whisper local.</p>
             <audio id="multimediaAudioPreview" controls style="display:none;width:100%;margin-top:12px"></audio>
             <video id="multimediaVideoPreview" controls style="display:none;width:100%;max-height:480px;margin-top:12px"></video>
             <img id="imageAnalysisPreview" alt="Vista previa de la imagen" style="display:none;width:100%;max-height:480px;object-fit:contain;margin-top:12px;border-radius:8px;background:#eef2f0" />

@@ -24,11 +24,14 @@ class MediaTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result['metadata']['kind'], 'image')
             self.assertEqual(len(result['images']), 1)
             video = p/'input.mp4'
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x240:r=4', '-t', '2', '-threads', '1', str(video)], check=True)
-            result = await media.prepare_media(video, 'video/mp4', 4, lambda m: None)
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x240:r=4', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '2', '-threads', '1', str(video)], check=True)
+            with patch.object(media, 'transcribe_pcm', AsyncMock()) as transcribe:
+                result = await media.prepare_media(video, 'video/mp4', 4, lambda m: None)
+                transcribe.assert_not_awaited()
             self.assertEqual(result['metadata']['kind'], 'video')
             self.assertEqual(len(result['images']), 4)
-            self.assertFalse(result['metadata']['has_audio'])
+            self.assertTrue(result['metadata']['has_audio'])
+            self.assertEqual(result['transcript'], '')
             self.assertTrue(all(x.exists() for x in result['images']))
 
     async def test_invalid_duration_rejected(self):

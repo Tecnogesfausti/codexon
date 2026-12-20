@@ -327,3 +327,12 @@ AppDaemon usa el nombre interno del complemento (consultar hostname en Superviso
 Desde 0.3.23 se configura directamente en las opciones del complemento. Activar intercambio_enabled, indicar intercambio_site (nombre propio) y poner el mismo intercambio_token privado de al menos 32 caracteres en cada hogar participante. Para enviar respuestas automáticas configurar intercambio_peer e intercambio_peer_host con el nombre HTTPS del otro hogar; intercambio_peer_ip permite resolver fallos de DNS conservando el certificado. El sensor intercambio_temperature_entity y la lista intercambio_scripts son opcionales. Se conserva la lectura de config.json de instalaciones anteriores.
 
 AppDaemon o cualquier cliente con conectividad al endpoint puede usar ese mismo Bearer para entregar mensajes al hogar destino. GET /intercambio/v2/manifest enumera actions. POST /intercambio/v2/actions/script.nombre solicita el arranque de ese script configurado en el hogar receptor y devuelve 202. Si se pierde la respuesta, comprobar la ejecución antes de repetir la petición. Cada titular del token puede solicitar todas las acciones anunciadas del hogar. La interfaz de mensajes distingue el cliente local mediante token_appdaemon para consultar recibidos o enviar desde el hogar. No usar tokens en URLs.
+
+
+## Telegram
+
+La pestaña Telegram muestra conversaciones y permite enviar mensajes. En esta instalación, CASA, la integración Telegram bot de Home Assistant, recibe los mensajes y realiza los envíos. Codexon escucha telegram_text y telegram_command mediante WebSocket, valida el bot, el chat y el usuario, y procesa las peticiones con su motor habitual. El envío se realiza mediante telegram_bot.send_message.
+
+La configuración y las colas se guardan en /data/codexon/telegram. El transporte homeassistant utiliza el ID de la integración CASA y los IDs autorizados de chat y usuario. El token del bot permanece en Home Assistant. El canal conserva el transporte directo opcional para instalaciones con un bot dedicado.
+
+Se aplican los permisos y confirmaciones de Codexon para ejecutar acciones. Los mensajes duplicados se descartan. Las acciones cuyo resultado quedó incierto al reiniciar requieren revisión antes de repetirlas. La pestaña permite desactivar el canal sin retirar la integración de Home Assistant.

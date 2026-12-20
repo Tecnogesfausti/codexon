@@ -112,7 +112,7 @@ async def prepare_media(source: Path, content_type: str, frames: int, progress) 
             images.append(image)
             timestamps.append(round(timestamp, 2))
     transcript = ''
-    if metadata['has_audio']:
+    if metadata['kind'] == 'audio':
         progress('Preparando el audio para Whisper local…')
         pcm = directory / 'audio.pcm'
         await run_media([*common, '-i', str(source), '-vn', '-t', str(MAX_DURATION_SECONDS + 1),
@@ -123,7 +123,8 @@ async def prepare_media(source: Path, content_type: str, frames: int, progress) 
     context = f'Tipo: {metadata["kind"]}. Duración: {metadata["duration_seconds"]} segundos.\n'
     if timestamps:
         context += 'Imágenes adjuntas, en orden, tomadas en los segundos: ' + ', '.join(map(str, timestamps)) + '.\n'
-    context += 'TRANSCRIPCIÓN DEL AUDIO:\n' + (transcript or '(no hay voz reconocible)')
+    if metadata['kind'] == 'audio':
+        context += 'TRANSCRIPCIÓN DEL AUDIO:\n' + (transcript or '(no hay voz reconocible)')
     return {'images': images, 'transcript': transcript, 'metadata': {**metadata, 'frames': len(images), 'frame_timestamps': timestamps}, 'context': context}
 
 

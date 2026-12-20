@@ -89,6 +89,7 @@ from planning.power import format_power_supply_status_answer
 from scheduler.metrics import format_scheduler_monitor, scheduler_monitor
 from scheduler.runner import run_task_loop
 from services.whatsapp_bridge import WhatsAppBridge, WhatsAppBridgeConfig
+from services.telegram_bridge import TelegramBridge
 from site_profile import SiteProfile, SiteProfileError
 from tools.registry import builtin_tool_names, builtin_tool_schemas, call_builtin_tool as call_indexed_builtin_tool
 from tools.traccar import requested_tracker
@@ -9522,6 +9523,9 @@ async def run_agent_session(
                 sensor_loop(agent, config.poll_seconds, config.sensor_prompt, stop)
             )
         )
+    if config.service_mode:
+        tasks.append(asyncio.create_task(TelegramBridge(agent, Path("/data/codexon/telegram")).run(stop)))
+
     whatsapp_config = WhatsAppBridgeConfig.from_env()
     if config.service_mode and whatsapp_config.enabled:
         print("Canal WhatsApp interno de Codexon activo.")

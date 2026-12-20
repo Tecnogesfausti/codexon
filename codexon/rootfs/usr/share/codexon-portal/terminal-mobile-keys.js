@@ -101,16 +101,16 @@
         dialog.close();
         window.term.focus();
       } else {
+        const fragment = field.value.slice(field.selectionStart, field.selectionEnd) || field.value;
         field.focus();
-        field.select();
+        if (field.selectionStart === field.selectionEnd) field.select();
         try {
-          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(field.value);
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(fragment);
           else if (!document.execCommand('copy')) throw new Error('clipboard unavailable');
           help.textContent = 'Texto copiado.';
         } catch (_) {
           help.textContent = 'Selecciona el texto y usa Copiar del navegador o del móvil.';
           field.focus();
-          field.select();
         }
       }
     });
@@ -140,7 +140,7 @@
   async function copySelection() {
     const text = selectedText();
     if (!text) {
-      status.textContent = 'Selecciona texto o pulsa «Ver texto».';
+      textDialog(bufferText(), false, 'Selecciona el fragmento y pulsa «Copiar texto».');
       return;
     }
     try {
@@ -155,6 +155,12 @@
   async function pasteClipboard() {
     let text = '';
     try { text = await navigator.clipboard.readText(); } catch (_) {}
+    if (text && !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(text) && window.term?.paste) {
+      window.term.paste(text);
+      window.term.focus();
+      status.textContent = 'Texto pegado.';
+      return;
+    }
     textDialog(text, true, 'Revisa el texto o pégalo aquí con el menú del móvil. Pulsa «Pegar texto» para enviarlo a la terminal.');
   }
 

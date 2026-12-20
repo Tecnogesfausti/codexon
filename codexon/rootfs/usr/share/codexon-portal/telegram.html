@@ -1,0 +1,33 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Telegram</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111b21;color:#e9edef;font:16px system-ui;height:100dvh;display:grid;grid-template-columns:minmax(180px,30%) 1fr}aside,main{min-height:0;min-width:0;padding:12px;display:flex;flex-direction:column;gap:8px}aside{background:#202c33}nav,article{overflow:auto}button,input,textarea{font:inherit;border:0;border-radius:6px;padding:9px}button{cursor:pointer;background:#33434b;color:white}button:disabled{opacity:.5}nav button{display:block;width:100%;text-align:left;margin-bottom:3px;overflow-wrap:anywhere}nav button[aria-current=true],form button{background:#175c91}article{flex:1}section{background:#263840;padding:8px 12px;margin:6px 0;border-radius:8px;width:fit-content;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}section.mine{margin-left:auto;background:#174b75}small{display:block;color:#b4c5c9}form{display:flex;gap:8px}textarea{flex:1;min-width:0}header{font-weight:bold}#back{display:none}@media(max-width:620px){body{display:block}aside,main{height:100%}body:not(.open) main,body.open aside{display:none}#back{display:inline}}
+</style>
+<aside><header>Telegram</header><details><summary>Configurar bot</summary><p>Crea un bot dedicado con BotFather. Autoriza tu ID de usuario y el ID del chat antes de activarlo. Abre el bot y pulsa Iniciar.</p><label>Token<input id="botToken" type="password" autocomplete="new-password"></label><label>IDs de chats, separados por comas<input id="chatIds"></label><label>IDs de usuarios, separados por comas<input id="userIds"></label><label><input id="enabled" type="checkbox"> Activar</label><button id="saveConfig" type="button">Guardar configuración</button><output id="configStatus" aria-live="polite"></output></details><p id="connection"></p><input id="search" type="search" placeholder="Buscar chat o grupo" aria-label="Buscar chat o grupo"><nav></nav></aside>
+<main><header><button id="back">Chats</button> <span id="titleChat">Selecciona una conversación</span></header><article></article><form><textarea aria-label="Mensaje" placeholder="Mensaje" maxlength="3500" disabled></textarea><button disabled>Enviar</button></form><output aria-live="polite"></output></main>
+<script>
+const $=s=>document.querySelector(s), log=$('article'), draft=$('textarea'), send=$('form button'), status=$('output');
+let chats={}, current='', busy=false, signature='', loading=false;
+const drafts=new Map();
+function list(){
+ const nav=$('nav');nav.replaceChildren();
+ for(const [jid,c] of Object.entries(chats).sort((a,b)=>(b[1].messages.at(-1)?.time||0)-(a[1].messages.at(-1)?.time||0)||a[1].name.localeCompare(b[1].name))){
+  const label=(jid.endsWith('@g.us')?'Grupo · ':'')+c.name;
+  const query=$('#search').value.trim().toLocaleLowerCase();
+  if(![label,...c.messages.map(message=>message.author||'')].some(name=>name.toLocaleLowerCase().includes(query)))continue;
+  const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-current',String(jid===current));b.onclick=()=>{drafts.set(current,draft.value);current=jid;draft.value=drafts.get(jid)||'';document.body.classList.add('open');signature='';status.textContent='';render();list()};nav.append(b)
+ }
+}
+function render(){
+ const c=chats[current];draft.disabled=send.disabled=!c||busy;if(!c)return;
+ $('#titleChat').textContent=c.name;const key=JSON.stringify(c.messages);if(key===signature)return;
+ const bottom=!signature||log.scrollHeight-log.scrollTop-log.clientHeight<45;signature=key;log.replaceChildren();
+ if(!c.messages.length)log.textContent='Este chat no tiene mensajes en el historial local.';
+ for(const m of c.messages){const box=document.createElement('section'),meta=document.createElement('small');box.className=m.mine?'mine':'';meta.textContent=(m.mine?'Tú':m.author||c.name)+' · '+new Date(Number(m.time)*1000).toLocaleString('es')+(m.status?' · '+m.status:'');box.append(meta,document.createTextNode(m.body));log.append(box)}
+ if(bottom)log.scrollTop=log.scrollHeight
+}
+async function refresh(){if(loading)return;loading=true;try{const r=await fetch('./stats/api/telegram',{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();chats=data.chats;if(data.config.transport==='homeassistant'){$('#botToken').closest('label').hidden=true;document.querySelector('details p').textContent='Telegram se gestiona mediante la integración CASA de Home Assistant. Aquí puedes ajustar los chats y usuarios autorizados.'}$('#connection').textContent=(data.config.bot_name?'@'+data.config.bot_name+' · ':'')+(data.state.connection||'desactivado');if(!window.configLoaded){$('#chatIds').value=data.config.chat_ids.join(',');$('#userIds').value=data.config.user_ids.join(',');$('#enabled').checked=data.config.enabled;$('#botToken').placeholder=data.config.configured?'Token guardado, dejar vacío para conservarlo':'Token de BotFather';window.configLoaded=true}list();render()}catch{status.textContent='No se pudieron cargar los chats'}finally{loading=false}}
+$('form').onsubmit=async e=>{e.preventDefault();const recipient=current,message=draft.value.trim();if(!recipient||!message||busy)return;busy=true;render();
+ try{const r=await fetch('./stats/api/telegram/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipient,message})});if(!r.ok)throw Error();drafts.delete(recipient);if(current===recipient)draft.value='';status.textContent='Envío en cola'}catch{status.textContent='No se pudo confirmar el envío'}finally{busy=false;render()}};
+$('#saveConfig').onclick=async()=>{const button=$('#saveConfig');button.disabled=true;try{const payload={token:$('#botToken').value,chat_ids:$('#chatIds').value.split(',').map(x=>x.trim()).filter(Boolean),user_ids:$('#userIds').value.split(',').map(x=>x.trim()).filter(Boolean),enabled:$('#enabled').checked};const r=await fetch('./stats/api/telegram/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await r.json();if(!r.ok)throw Error(result.detail||'Error al guardar');$('#botToken').value='';$('#configStatus').textContent='Configuración guardada';await refresh()}catch(e){$('#configStatus').textContent=e.message}finally{button.disabled=false}};
+$('#search').oninput=list;$('#back').onclick=()=>document.body.classList.remove('open');refresh();setInterval(()=>{if(!document.hidden)refresh()},8000)
+</script></html>
